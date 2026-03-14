@@ -1,0 +1,411 @@
+/**
+ * @license
+ * SPDX-License-Identifier: Apache-2.0
+ */
+
+import React, { useState, useEffect } from 'react';
+import { 
+  Layout, 
+  Target, 
+  Briefcase, 
+  ClipboardList, 
+  ShieldAlert, 
+  FileText, 
+  Sparkles, 
+  Copy, 
+  Check, 
+  Play, 
+  RefreshCw,
+  Info,
+  ChevronRight,
+  MessageSquare
+} from 'lucide-react';
+import { motion, AnimatePresence } from 'motion/react';
+import { GoogleGenAI } from "@google/genai";
+import ReactMarkdown from 'react-markdown';
+import { PromptFramework, initialFramework } from './types';
+
+const ai = new GoogleGenAI({ apiKey: process.env.GEMINI_API_KEY || '' });
+
+export default function App() {
+  const [framework, setFramework] = useState<PromptFramework>(initialFramework);
+  const [generatedPrompt, setGeneratedPrompt] = useState('');
+  const [copied, setCopied] = useState(false);
+  const [aiResponse, setAiResponse] = useState('');
+  const [isLoading, setIsLoading] = useState(false);
+  const [activeTab, setActiveTab] = useState<'builder' | 'examples'>('builder');
+
+  useEffect(() => {
+    const { role, context, task, constraints, format, chainOfThought } = framework;
+    
+    let prompt = '';
+    if (role) prompt += `Role: You are an expert ${role}.\n`;
+    if (context) prompt += `Context: ${context}\n`;
+    if (task) prompt += `Task: ${task}\n`;
+    if (constraints) prompt += `Constraints: ${constraints}\n`;
+    if (format) prompt += `Format: ${format}\n`;
+    
+    if (chainOfThought && prompt) {
+      prompt += `\nBefore providing the final answer, walk through your reasoning step-by-step to ensure no business logic is missed.`;
+    }
+    
+    setGeneratedPrompt(prompt.trim());
+  }, [framework]);
+
+  const handleCopy = () => {
+    navigator.clipboard.writeText(generatedPrompt);
+    setCopied(true);
+    setTimeout(() => setCopied(false), 2000);
+  };
+
+  const handleRunPrompt = async () => {
+    if (!generatedPrompt) return;
+    
+    setIsLoading(true);
+    setAiResponse('');
+    
+    try {
+      const response = await ai.models.generateContent({
+        model: "gemini-3-flash-preview",
+        contents: generatedPrompt,
+      });
+      setAiResponse(response.text || 'No response generated.');
+    } catch (error) {
+      console.error('Gemini Error:', error);
+      setAiResponse('Error: Failed to generate response. Please check your API key or try again.');
+    } finally {
+      setIsLoading(false);
+    }
+  };
+
+  const examples = [
+    {
+      title: "Sales Outreach",
+      weak: "Write a sales email for my product.",
+      pro: "You are a senior SDR. Write a 3-sentence cold email to a CTO. Mention our 20% faster deployment time. Use a low-friction 'interest' CTA. No fluff.",
+      icon: <MessageSquare className="w-5 h-5" />
+    },
+    {
+      title: "Data Analysis",
+      weak: "Look at these sales numbers.",
+      pro: "You are a Financial Controller. Analyze this CSV data. Identify the top 2 underperforming regions and suggest 3 hypothesis-driven reasons why they are lagging.",
+      icon: <ClipboardList className="w-5 h-5" />
+    },
+    {
+      title: "Strategy",
+      weak: "How do I grow my business?",
+      pro: "You are a SaaS Growth Consultant. Based on our current MRR of $50k and 5% churn, suggest 3 high-leverage strategies to improve retention for enterprise clients.",
+      icon: <Target className="w-5 h-5" />
+    }
+  ];
+
+  return (
+    <div className="min-h-screen bg-[#f5f5f5] text-slate-900 font-sans selection:bg-emerald-100">
+      {/* Header */}
+      <header className="bg-white border-b border-slate-200 sticky top-0 z-10">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between">
+          <div className="flex items-center gap-2">
+            <div className="bg-emerald-600 p-1.5 rounded-lg">
+              <Sparkles className="w-5 h-5 text-white" />
+            </div>
+            <h1 className="text-xl font-semibold tracking-tight">Director Prompt Architect</h1>
+          </div>
+          <nav className="flex gap-1 bg-slate-100 p-1 rounded-xl">
+            <button 
+              onClick={() => setActiveTab('builder')}
+              className={`px-4 py-1.5 rounded-lg text-sm font-medium transition-all ${activeTab === 'builder' ? 'bg-white shadow-sm text-emerald-600' : 'text-slate-500 hover:text-slate-700'}`}
+            >
+              Architect
+            </button>
+            <button 
+              onClick={() => setActiveTab('examples')}
+              className={`px-4 py-1.5 rounded-lg text-sm font-medium transition-all ${activeTab === 'examples' ? 'bg-white shadow-sm text-emerald-600' : 'text-slate-500 hover:text-slate-700'}`}
+            >
+              Examples
+            </button>
+          </nav>
+        </div>
+      </header>
+
+      <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
+        <AnimatePresence mode="wait">
+          {activeTab === 'builder' ? (
+            <motion.div 
+              key="builder"
+              initial={{ opacity: 0, y: 10 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: -10 }}
+              className="grid grid-cols-1 lg:grid-cols-2 gap-8"
+            >
+              {/* Left Column: Form */}
+              <div className="space-y-6">
+                <section className="bg-white rounded-2xl shadow-sm border border-slate-200 p-6">
+                  <div className="flex items-center gap-2 mb-6">
+                    <Layout className="w-5 h-5 text-emerald-600" />
+                    <h2 className="text-lg font-semibold">The "Director" Framework</h2>
+                  </div>
+
+                  <div className="space-y-5">
+                    <div>
+                      <label className="flex items-center gap-2 text-xs font-semibold text-slate-500 uppercase tracking-wider mb-2">
+                        <Briefcase className="w-3.5 h-3.5" /> Role
+                      </label>
+                      <input 
+                        type="text"
+                        placeholder="e.g., SaaS Marketing Strategist"
+                        className="w-full px-4 py-3 rounded-xl border border-slate-200 focus:outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500 transition-all placeholder:text-slate-400"
+                        value={framework.role}
+                        onChange={(e) => setFramework({...framework, role: e.target.value})}
+                      />
+                    </div>
+
+                    <div>
+                      <label className="flex items-center gap-2 text-xs font-semibold text-slate-500 uppercase tracking-wider mb-2">
+                        <Target className="w-3.5 h-3.5" /> Context
+                      </label>
+                      <textarea 
+                        placeholder="e.g., I am launching a new eco-friendly soap brand for Gen Z males."
+                        rows={2}
+                        className="w-full px-4 py-3 rounded-xl border border-slate-200 focus:outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500 transition-all placeholder:text-slate-400 resize-none"
+                        value={framework.context}
+                        onChange={(e) => setFramework({...framework, context: e.target.value})}
+                      />
+                    </div>
+
+                    <div>
+                      <label className="flex items-center gap-2 text-xs font-semibold text-slate-500 uppercase tracking-wider mb-2">
+                        <ClipboardList className="w-3.5 h-3.5" /> Task
+                      </label>
+                      <textarea 
+                        placeholder="e.g., Create a 3-month content calendar based on current trends."
+                        rows={2}
+                        className="w-full px-4 py-3 rounded-xl border border-slate-200 focus:outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500 transition-all placeholder:text-slate-400 resize-none"
+                        value={framework.task}
+                        onChange={(e) => setFramework({...framework, task: e.target.value})}
+                      />
+                    </div>
+
+                    <div>
+                      <label className="flex items-center gap-2 text-xs font-semibold text-slate-500 uppercase tracking-wider mb-2">
+                        <ShieldAlert className="w-3.5 h-3.5" /> Constraints
+                      </label>
+                      <input 
+                        type="text"
+                        placeholder="e.g., No corporate jargon, under 200 words."
+                        className="w-full px-4 py-3 rounded-xl border border-slate-200 focus:outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500 transition-all placeholder:text-slate-400"
+                        value={framework.constraints}
+                        onChange={(e) => setFramework({...framework, constraints: e.target.value})}
+                      />
+                    </div>
+
+                    <div>
+                      <label className="flex items-center gap-2 text-xs font-semibold text-slate-500 uppercase tracking-wider mb-2">
+                        <FileText className="w-3.5 h-3.5" /> Format
+                      </label>
+                      <input 
+                        type="text"
+                        placeholder="e.g., Markdown table"
+                        className="w-full px-4 py-3 rounded-xl border border-slate-200 focus:outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500 transition-all placeholder:text-slate-400"
+                        value={framework.format}
+                        onChange={(e) => setFramework({...framework, format: e.target.value})}
+                      />
+                    </div>
+
+                    <div className="pt-2">
+                      <label className="flex items-center gap-3 cursor-pointer group">
+                        <div className="relative">
+                          <input 
+                            type="checkbox" 
+                            className="sr-only peer"
+                            checked={framework.chainOfThought}
+                            onChange={(e) => setFramework({...framework, chainOfThought: e.target.checked})}
+                          />
+                          <div className="w-10 h-6 bg-slate-200 rounded-full peer peer-checked:bg-emerald-600 transition-colors"></div>
+                          <div className="absolute left-1 top-1 w-4 h-4 bg-white rounded-full transition-transform peer-checked:translate-x-4"></div>
+                        </div>
+                        <span className="text-sm font-medium text-slate-700 group-hover:text-emerald-600 transition-colors">Enable Chain-of-Thought reasoning</span>
+                      </label>
+                    </div>
+                  </div>
+                </section>
+
+                <div className="bg-emerald-50 rounded-2xl p-4 border border-emerald-100 flex gap-3">
+                  <Info className="w-5 h-5 text-emerald-600 shrink-0 mt-0.5" />
+                  <p className="text-sm text-emerald-800 leading-relaxed">
+                    <strong>Pro Tip:</strong> A great business prompt follows this structure: Role + Context + Task + Constraints + Format. Use specific numbers and clear CTAs for best results.
+                  </p>
+                </div>
+              </div>
+
+              {/* Right Column: Preview & Run */}
+              <div className="space-y-6">
+                <section className="bg-slate-900 rounded-2xl shadow-xl overflow-hidden flex flex-col h-full min-h-[500px]">
+                  <div className="px-6 py-4 border-b border-slate-800 flex items-center justify-between bg-slate-900/50">
+                    <div className="flex items-center gap-2">
+                      <div className="w-3 h-3 rounded-full bg-red-500/80"></div>
+                      <div className="w-3 h-3 rounded-full bg-amber-500/80"></div>
+                      <div className="w-3 h-3 rounded-full bg-emerald-500/80"></div>
+                      <span className="ml-2 text-xs font-mono text-slate-400 uppercase tracking-widest">Prompt Preview</span>
+                    </div>
+                    <button 
+                      onClick={handleCopy}
+                      className="p-2 hover:bg-slate-800 rounded-lg transition-colors text-slate-400 hover:text-white"
+                      title="Copy to clipboard"
+                    >
+                      {copied ? <Check className="w-4 h-4 text-emerald-400" /> : <Copy className="w-4 h-4" />}
+                    </button>
+                  </div>
+                  
+                  <div className="p-6 flex-grow font-mono text-sm leading-relaxed text-slate-300 whitespace-pre-wrap overflow-auto">
+                    {generatedPrompt || <span className="text-slate-600 italic">Start typing in the architect to see your prompt here...</span>}
+                  </div>
+
+                  <div className="p-6 bg-slate-800/50 border-t border-slate-800">
+                    <button 
+                      onClick={handleRunPrompt}
+                      disabled={!generatedPrompt || isLoading}
+                      className="w-full bg-emerald-600 hover:bg-emerald-500 disabled:bg-slate-700 disabled:text-slate-500 text-white font-semibold py-3 rounded-xl transition-all flex items-center justify-center gap-2 shadow-lg shadow-emerald-900/20"
+                    >
+                      {isLoading ? (
+                        <>
+                          <RefreshCw className="w-4 h-4 animate-spin" />
+                          Generating Response...
+                        </>
+                      ) : (
+                        <>
+                          <Play className="w-4 h-4 fill-current" />
+                          Run with Gemini
+                        </>
+                      )}
+                    </button>
+                  </div>
+                </section>
+
+                {/* AI Response Area */}
+                <AnimatePresence>
+                  {aiResponse && (
+                    <motion.section 
+                      initial={{ opacity: 0, height: 0 }}
+                      animate={{ opacity: 1, height: 'auto' }}
+                      exit={{ opacity: 0, height: 0 }}
+                      className="bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden"
+                    >
+                      <div className="px-6 py-4 border-b border-slate-100 flex items-center justify-between bg-slate-50/50">
+                        <span className="text-xs font-semibold text-slate-500 uppercase tracking-wider">Gemini Output</span>
+                        <button 
+                          onClick={() => setAiResponse('')}
+                          className="text-xs text-slate-400 hover:text-slate-600 font-medium"
+                        >
+                          Clear
+                        </button>
+                      </div>
+                      <div className="p-6 markdown-body">
+                        <ReactMarkdown>{aiResponse}</ReactMarkdown>
+                      </div>
+                    </motion.section>
+                  )}
+                </AnimatePresence>
+              </div>
+            </motion.div>
+          ) : (
+            <motion.div 
+              key="examples"
+              initial={{ opacity: 0, y: 10 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: -10 }}
+              className="max-w-4xl mx-auto space-y-8"
+            >
+              <div className="text-center space-y-2">
+                <h2 className="text-3xl font-bold tracking-tight text-slate-900">Business Intent vs. AI Prompt</h2>
+                <p className="text-slate-500">See how the Director Framework transforms vague requests into professional results.</p>
+              </div>
+
+              <div className="grid grid-cols-1 gap-6">
+                {examples.map((example, idx) => (
+                  <div key={idx} className="bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden">
+                    <div className="px-6 py-4 bg-slate-50 border-b border-slate-100 flex items-center gap-3">
+                      <div className="p-2 bg-white rounded-lg shadow-sm text-emerald-600">
+                        {example.icon}
+                      </div>
+                      <h3 className="font-semibold text-slate-800">{example.title}</h3>
+                    </div>
+                    <div className="p-6 grid grid-cols-1 md:grid-cols-2 gap-6">
+                      <div className="space-y-3">
+                        <span className="text-[10px] font-bold text-red-500 uppercase tracking-widest flex items-center gap-1">
+                          <ShieldAlert className="w-3 h-3" /> Weak Prompt
+                        </span>
+                        <div className="p-4 bg-red-50 rounded-xl border border-red-100 text-sm text-red-800 italic">
+                          "{example.weak}"
+                        </div>
+                      </div>
+                      <div className="space-y-3">
+                        <span className="text-[10px] font-bold text-emerald-600 uppercase tracking-widest flex items-center gap-1">
+                          <Sparkles className="w-3 h-3" /> Professional Prompt
+                        </span>
+                        <div className="p-4 bg-emerald-50 rounded-xl border border-emerald-100 text-sm text-emerald-900 font-medium">
+                          "{example.pro}"
+                        </div>
+                      </div>
+                    </div>
+                    <div className="px-6 py-3 bg-slate-50/50 border-t border-slate-100 flex justify-end">
+                      <button 
+                        onClick={() => {
+                          setFramework({
+                            ...initialFramework,
+                            task: example.pro
+                          });
+                          setActiveTab('builder');
+                        }}
+                        className="text-xs font-semibold text-emerald-600 hover:text-emerald-700 flex items-center gap-1 transition-colors"
+                      >
+                        Use this template <ChevronRight className="w-3 h-3" />
+                      </button>
+                    </div>
+                  </div>
+                ))}
+              </div>
+
+              <div className="bg-slate-900 rounded-2xl p-8 text-white relative overflow-hidden">
+                <div className="relative z-10 space-y-4">
+                  <h3 className="text-xl font-bold">Scaling the Framework</h3>
+                  <p className="text-slate-400 text-sm leading-relaxed max-w-2xl">
+                    If you want to build this into your business operations, you can take these prompts and put them into a "System Instruction" or a Custom GPT. This ensures consistency across your entire team.
+                  </p>
+                  <div className="flex gap-4 pt-2">
+                    <div className="flex flex-col gap-1">
+                      <span className="text-[10px] font-bold text-emerald-400 uppercase tracking-widest">Step 1</span>
+                      <span className="text-sm font-medium">Define Role</span>
+                    </div>
+                    <ChevronRight className="w-4 h-4 text-slate-700 mt-6" />
+                    <div className="flex flex-col gap-1">
+                      <span className="text-[10px] font-bold text-emerald-400 uppercase tracking-widest">Step 2</span>
+                      <span className="text-sm font-medium">Add Context</span>
+                    </div>
+                    <ChevronRight className="w-4 h-4 text-slate-700 mt-6" />
+                    <div className="flex flex-col gap-1">
+                      <span className="text-[10px] font-bold text-emerald-400 uppercase tracking-widest">Step 3</span>
+                      <span className="text-sm font-medium">Execute Task</span>
+                    </div>
+                  </div>
+                </div>
+                <div className="absolute -right-12 -bottom-12 w-64 h-64 bg-emerald-600/10 rounded-full blur-3xl"></div>
+              </div>
+            </motion.div>
+          )}
+        </AnimatePresence>
+      </main>
+
+      <footer className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-12 border-t border-slate-200 mt-12">
+        <div className="flex flex-col md:flex-row justify-between items-center gap-6">
+          <div className="flex items-center gap-2 opacity-50">
+            <Sparkles className="w-4 h-4" />
+            <span className="text-xs font-semibold uppercase tracking-widest">Director Prompt Architect</span>
+          </div>
+          <p className="text-xs text-slate-400">
+            Built for high-performance business operations. © 2026
+          </p>
+        </div>
+      </footer>
+    </div>
+  );
+}
